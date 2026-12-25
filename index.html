@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Мяудоку</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:var(--tg-theme-bg-color,#fff);--tx:var(--tg-theme-text-color,#222);--hint:var(--tg-theme-hint-color,#777);--btn:var(--tg-theme-secondary-bg-color,#eef1f5)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:var(--bg);color:var(--tx);font:16px/1.35 system-ui,sans-serif;user-select:none;-webkit-user-select:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;touch-action:none}
+#top,#bar,#msg{width:var(--w,100vw);padding:0 14px}
+#top{display:flex;justify-content:space-between;font-weight:700;font-size:19px}
+#stage{position:relative;width:var(--w,100vw);height:var(--w,100vw)}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
+#bar{display:flex;gap:8px}
+button{font:600 16px system-ui,sans-serif;color:var(--tx);background:var(--btn);border:0;border-radius:12px;padding:13px 6px;flex:1;touch-action:manipulation;cursor:pointer}
+button:active{filter:brightness(.88)}
+button:disabled{opacity:.4}
+#msg{color:var(--hint);font-size:14px;text-align:center;min-height:58px}
+#over{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(25,18,32,.55)}
+#over.on{display:flex}
+#card{background:var(--bg);border-radius:22px;padding:22px 24px;width:min(290px,84%);text-align:center;animation:pop .25s ease-out}
+#card div{font-size:52px;line-height:1.1}
+#card h2{margin:8px 0 4px;font-size:21px}
+#card p{margin:0 0 16px;color:var(--hint);font-size:15px}
+#card button{width:100%;background:#e5404f;color:#fff}
+@keyframes pop{from{transform:scale(.7);opacity:0}}
+</style>
+</head>
+<body>
+<div id="top"><span id="count"></span><span>🎄</span></div>
+<div id="stage"><canvas id="c"></canvas>
+<div id="over"><div id="card"><div id="face"></div><h2 id="title"></h2><p id="text"></p><button id="go"></button></div></div></div>
+<div id="bar"><button id="undo">↩️</button><button id="hint"></button><button id="zoom">🔍</button></div>
+<div id="msg"></div>
+<script>
+'use strict';
+const N = 16, HINTS = 5, DOUBLE_TAP = 320;
+const ZONES = '5511111442222222551311444427277255133444422777725554444442277777' +
+  '5656444422277777b666400400777977b86b000000099997b88b000000099999' +
+  'bbbbb0000099aaa9bbbbbc000a9aaa99bccccca0aaaaaae9bbcccaaaaaaaaaee' +
+  'bcccccddaaeeeaaebbbbbcdddddeeaaebbbccccddeeeeeaebbbbcfffdeeeeeee';
+const ANSWER = [...'6c4803f29eb15ad7'].map(x => parseInt(x, 16));
+const COLORS = 'ff8a9a 6fd0c0 c9f2a0 e3d0b0 d493fa ffd6a5 c09a78 b9b5ff ffc2ec fff3a0 a5e8ff 82aeff 84d68f ffa95e a3afbc dfe3e8'.split(' ').map(c => '#' + c);
+const HELP = 'Тап: ✕, ще тап прибирає його. Подвійний тап по порожній клітинці: котик. Проведи пальцем, щоб поставити багато ✕. Двома пальцями можна наблизити.';
+const $ = id => document.getElementById(id), app = window.Telegram && Telegram.WebApp;
+const cv = $('c'), g = cv.getContext('2d');
+
+// 0 empty, 1 cross, 2 cat. A cat on the board is always right: a wrong one ends the game.
+let S, undo, hints, blocked, mode = 'play', wrong = -1, born = new Map(), view = { k: 1, x: 0, y: 0 }, W = 0, dpr = 1;
+
+const feel = (kind, v) => { try { app.HapticFeedback[kind](v); } catch {} };
+const say = t => { $('msg').textContent = t || HELP; };
+const cats = () => S.filter(v => v === 2).length;
+const clash = (a, b) => {
+  const r = a >> 4, c = a & 15, p = b >> 4, q = b & 15;
+  return a !== b && (r === p || c === q || ZONES[a] === ZONES[b] || Math.abs(r - p) < 2 && Math.abs(c - q) < 2);
+};
+function save() { try { localStorage.setItem('meow', JSON.stringify({ s: S.join(''), h: hints })); } catch {} }
+function fresh() { S = Array(N * N).fill(0); hints = HINTS; }
+function load() {
+  fresh();
+  try {
+    const d = JSON.parse(localStorage.getItem('meow'));
+    if (/^[012]{256}$/.test(d.s)) { S = [...d.s].map(Number); hints = d.h; }
+  } catch {}
+}
+function refresh() {
+  const placed = S.flatMap((v, i) => v === 2 ? [i] : []);
+  blocked = S.map((v, i) => v !== 2 && placed.some(k => clash(i, k)));
+  $('count').textContent = `🐱 ${placed.length} / ${N}`;
+  $('hint').textContent = `💡 ${hints}`;
+  $('hint').disabled = !hints || mode !== 'play';
+  $('undo').disabled = !undo.length || mode !== 'play';
+  $('zoom').textContent = view.k > 1 ? '🔎 1×' : '🔍 2×';
+  paint();
+}
+
+// ---------- drawing ----------
+let queued = false;
+function paint() { if (!queued) { queued = true; requestAnimationFrame(draw); } }
+function cat(x, y, s, sad) {
+  g.save(); g.translate(x, y); g.scale(s, s);
+  g.lineWidth = .05; g.lineJoin = 'round'; g.strokeStyle = '#3a3040'; g.fillStyle = '#fff6e6';
+  g.beginPath(); g.moveTo(-.36, .02); g.lineTo(-.34, -.4); g.lineTo(-.1, -.24); g.lineTo(.1, -.24); g.lineTo(.34, -.4); g.lineTo(.36, .02);
+  g.bezierCurveTo(.4, .5, -.4, .5, -.36, .02); g.closePath(); g.fill(); g.stroke();
+  g.fillStyle = '#e5303f'; g.beginPath(); g.moveTo(-.22, -.22); g.quadraticCurveTo(-.02, -.62, .27, -.42); g.lineTo(.22, -.22); g.closePath(); g.fill(); g.stroke();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(.28, -.4, .075, 0, 7); g.fill(); g.stroke();
+  g.beginPath(); g.moveTo(-.24, -.2); g.lineTo(.24, -.2); g.lineWidth = .12; g.lineCap = 'round'; g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = .07; g.stroke();
+  g.strokeStyle = g.fillStyle = '#3a3040'; g.lineWidth = .05;
+  if (mode === 'won') { for (const e of [-.16, .16]) { g.beginPath(); g.arc(e, .06, .07, Math.PI, 0); g.stroke(); } }
+  else for (const e of [-.16, .16]) { g.beginPath(); g.arc(e, .03, .055, 0, 7); g.fill(); }
+  g.fillStyle = '#ff7d92'; g.beginPath(); g.arc(0, .13, .045, 0, 7); g.fill();
+  g.beginPath(); sad ? g.arc(0, .3, .09, Math.PI, 0) : g.arc(0, .17, .08, .2, Math.PI - .2); g.stroke();
+  g.restore();
+}
+function cross(x, y, r) { g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r); g.lineTo(x - r, y + r); }
+function draw(now) {
+  queued = false;
+  const u = W / N;
+  g.setTransform(dpr * view.k, 0, 0, dpr * view.k, dpr * view.x, dpr * view.y);
+  for (let i = 0; i < N * N; i++) { g.fillStyle = COLORS[parseInt(ZONES[i], 16)]; g.fillRect((i & 15) * u, (i >> 4) * u, u + .5, u + .5); }
+  if (press && !pinch && press.i >= 0) { g.fillStyle = 'rgba(40,20,50,.16)'; g.fillRect((press.i & 15) * u, (press.i >> 4) * u, u, u); }
+  g.beginPath();
+  for (let i = 1; i < N; i++) { g.moveTo(i * u, 0); g.lineTo(i * u, W); g.moveTo(0, i * u); g.lineTo(W, i * u); }
+  g.lineWidth = .6; g.strokeStyle = 'rgba(40,30,50,.25)'; g.stroke();
+  g.beginPath();
+  for (let i = 0; i < N * N; i++) {
+    const x = (i & 15) * u, y = (i >> 4) * u;
+    if ((i & 15) < 15 && ZONES[i] !== ZONES[i + 1]) { g.moveTo(x + u, y); g.lineTo(x + u, y + u); }
+    if (i < 240 && ZONES[i] !== ZONES[i + 16]) { g.moveTo(x, y + u); g.lineTo(x + u, y + u); }
+  }
+  g.lineWidth = 2; g.lineCap = 'square'; g.strokeStyle = '#3a3040'; g.stroke();
+  const at = i => [((i & 15) + .5) * u, ((i >> 4) + .5) * u];
+  g.lineCap = 'round';
+  g.beginPath(); blocked.forEach((b, i) => { if (b && !S[i]) cross(...at(i), u * .14); }); g.lineWidth = u * .06; g.strokeStyle = 'rgba(58,48,64,.4)'; g.stroke();
+  g.beginPath(); S.forEach((v, i) => { if (v === 1) cross(...at(i), u * .22); }); g.lineWidth = u * .1; g.strokeStyle = '#3a3040'; g.stroke();
+  let moving = mode === 'won';
+  S.forEach((v, i) => {
+    if (v !== 2) return;
+    let [x, y] = at(i), s = u, t = (now - (born.get(i) ?? -1e9)) / 200;
+    if (t < 1) { t = Math.max(t, 0); s = u * (.4 + .6 * t + .35 * Math.sin(Math.PI * t)); moving = true; }
+    if (mode === 'won') y -= Math.abs(Math.sin(now / 190 + i)) * u * .16;
+    cat(x, y, s);
+  });
+  if (wrong >= 0) { const [x, y] = at(wrong); g.fillStyle = '#e5202e'; g.fillRect(x - u / 2, y - u / 2, u, u); cat(x, y, u, true); }
+  if (moving) paint();
+}
+function resize() {
+  const vh = app && app.viewportStableHeight || innerHeight;
+  W = Math.floor(Math.max(240, Math.min(innerWidth, 560, vh - 210))); dpr = Math.min(devicePixelRatio || 1, 3);
+  document.documentElement.style.setProperty('--w', W + 'px');
+  cv.width = cv.height = Math.round(W * dpr);
+  look(1, 0, 0); refresh();
+}
+function look(k, x, y) {
+  k = Math.max(1, Math.min(3, k)); if (k < 1.05) k = 1;
+  const m = W * (1 - k);
+  view = { k, x: Math.max(m, Math.min(0, x)), y: Math.max(m, Math.min(0, y)) };
+}
+
+// ---------- the game ----------
+function remember() { undo.push(S.slice()); if (undo.length > 60) undo.shift(); }
+function place(i) {
+  if (ANSWER[i >> 4] !== (i & 15)) return lose(i);
+  S[i] = 2; born.set(i, performance.now()); feel('impactOccurred', 'medium'); say(); save();
+  if (cats() === N) win(); else refresh();
+}
+function popup(face, title, text, button) {
+  $('face').textContent = face; $('title').textContent = title; $('text').textContent = text; $('go').textContent = button;
+  $('go').disabled = true; setTimeout(() => { $('go').disabled = false; }, 450);  // not by a stray extra tap
+  $('over').className = 'on';
+}
+function lose(i) {
+  mode = 'lost'; wrong = i; S[i] = 0; feel('notificationOccurred', 'error');
+  try { localStorage.removeItem('meow'); } catch {}
+  refresh(); setTimeout(() => popup('😿', 'Ти програла', 'Тут котика не мало бути. Спробуй заново!', 'Спробувати заново'), 550);
+}
+function win() {
+  mode = 'won'; look(1, 0, 0); refresh(); feel('notificationOccurred', 'success');
+  setTimeout(() => popup('😻', 'Усі котики вдома!', 'Скарб відчинено, забирай подарунок.', '🎁 Забрати подарунок'), born.size ? 1600 : 0);
+}
+function restart() { fresh(); undo = []; born.clear(); wrong = -1; mode = 'play'; $('over').className = ''; look(1, 0, 0); say(); refresh(); }
+$('go').onclick = () => {
+  if (mode === 'lost') return restart();
+  const code = 's:' + ANSWER.map((c, r) => S[r * N + c] === 2 ? c.toString(16) : '-').join('');
+  if (app && app.initData !== undefined && app.platform !== 'unknown') app.sendData(code);
+  else $('text').textContent = 'Відкрий гру кнопкою в боті, щоб забрати подарунок.';
+};
+$('undo').onclick = () => { if (undo.length) { const p = undo.pop(); S = S.map((v, i) => v === 2 ? 2 : p[i] === 2 ? 0 : p[i]); save(); refresh(); } };
+$('hint').onclick = () => {
+  if (!hints || mode !== 'play') return;
+  const rows = ANSWER.flatMap((c, r) => S[r * N + c] === 2 ? [] : [r * N + c]);
+  hints--; place(rows[Math.floor(Math.random() * rows.length)]);
+  if (mode === 'play') say('Один котик знайшовся 💡');
+};
+$('zoom').onclick = () => { view.k > 1 ? look(1, 0, 0) : look(2, -W / 2, -W / 2); refresh(); };
+
+// ---------- fingers ----------
+const fingers = new Map();
+let press = null, pinch = null, last = { i: -1, t: 0 }, box = null;
+const cell = e => {
+  const x = Math.floor((e.clientX - box.left - view.x) / view.k / W * N), y = Math.floor((e.clientY - box.top - view.y) / view.k / W * N);
+  return x < 0 || y < 0 || x >= N || y >= N ? -1 : y * N + x;
+};
+function grip() {
+  const [a, b] = [...fingers.values()];
+  return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2 - box.left, y: (a.y + b.y) / 2 - box.top };
+}
+cv.addEventListener('pointerdown', e => {
+  if (mode !== 'play' || e.button > 0) return;
+  e.preventDefault(); box = cv.getBoundingClientRect(); try { cv.setPointerCapture(e.pointerId); } catch {}
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (fingers.size === 2) {                       // a second finger: it was a pinch, take the cross back
+    if (press && press.before) { S = press.before; undo.pop(); }
+    press = null; last.i = -1; pinch = { ...grip(), v: { ...view } }; return refresh();
+  }
+  if (fingers.size > 2) return;
+  const i = cell(e); if (i < 0) return;
+  // A cat comes only from a double tap that began on an empty cell. Crosses are safe to tap.
+  if (i === last.i && e.timeStamp - last.t < DOUBLE_TAP && last.empty) { press = { i, double: true }; return paint(); }
+  const free = S[i] < 2 && !blocked[i];
+  press = { i, last: i, to: S[i] === 1 ? 0 : 1 };
+  last = { i, t: e.timeStamp, empty: free && S[i] === 0 };
+  if (free) { press.before = S.slice(); remember(); S[i] = press.to; feel('impactOccurred', 'light'); }
+  paint();                                        // the cross shows on touch, before the finger lifts
+});
+cv.addEventListener('pointermove', e => {
+  const f = fingers.get(e.pointerId); if (!f) return;
+  f.x = e.clientX; f.y = e.clientY;
+  if (pinch && fingers.size === 2) {
+    const n = grip(), k = Math.max(1, Math.min(3, pinch.v.k * n.d / pinch.d)), q = k / pinch.v.k;
+    look(k, n.x - (pinch.x - pinch.v.x) * q, n.y - (pinch.y - pinch.v.y) * q); return refresh();
+  }
+  if (!press || press.double) return;
+  const i = cell(e); if (i < 0 || i === press.last) return;
+  if (!press.before) { press.before = S.slice(); remember(); }
+  // fill the cells a fast swipe skipped
+  const a = press.last, n = Math.max(Math.abs((i >> 4) - (a >> 4)), Math.abs((i & 15) - (a & 15)));
+  for (let s = 1; s <= n; s++) {
+    const j = Math.round((a >> 4) + ((i >> 4) - (a >> 4)) * s / n) * N + Math.round((a & 15) + ((i & 15) - (a & 15)) * s / n);
+    if (S[j] < 2 && !blocked[j]) S[j] = press.to;
+  }
+  press.last = press.i = i; last.i = -1; paint();
+});
+function lift(e) {
+  if (!fingers.delete(e.pointerId)) return;
+  const p = press; press = null;
+  if (pinch) { if (!fingers.size) pinch = null; return refresh(); }
+  if (p && p.double && e.type === 'pointerup' && mode === 'play') { last.i = -1; S[p.i] = 0; undo.pop(); return place(p.i); }
+  save(); refresh();
+}
+cv.addEventListener('pointerup', lift);
+cv.addEventListener('pointercancel', lift);
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+try { app.ready(); app.expand(); app.disableVerticalSwipes(); } catch {}
+undo = []; load(); say(); resize();
+addEventListener('resize', resize);
+try { app.onEvent('viewportChanged', e => { if (e.isStateStable) resize(); }); } catch {}
+if (cats() === N) win();
+</script>
+</body>
+</html>
