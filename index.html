@@ -7,50 +7,86 @@
 <title>Мяудоку</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-:root{--bg:var(--tg-theme-bg-color,#fff);--tx:var(--tg-theme-text-color,#222);--hint:var(--tg-theme-hint-color,#777);--btn:var(--tg-theme-secondary-bg-color,#eef1f5)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
-body{background:var(--bg);color:var(--tx);font:16px/1.35 system-ui,sans-serif;user-select:none;-webkit-user-select:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;touch-action:none}
-#top,#bar,#msg{width:var(--w,100vw);padding:0 14px}
-#top{display:flex;justify-content:space-between;font-weight:700;font-size:19px}
-#stage{position:relative;width:var(--w,100vw);height:var(--w,100vw)}
-canvas{display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
-#bar{display:flex;gap:8px}
-button{font:600 16px system-ui,sans-serif;color:var(--tx);background:var(--btn);border:0;border-radius:12px;padding:13px 6px;flex:1;touch-action:manipulation;cursor:pointer}
-button:active{filter:brightness(.88)}
-button:disabled{opacity:.4}
-#msg{color:var(--hint);font-size:14px;text-align:center;min-height:58px}
-#over{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(25,18,32,.55)}
+body{color:#fff;font:15px/1.35 system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;
+background:radial-gradient(circle at 50% 38%,rgba(255,196,92,.28),transparent 55%),linear-gradient(180deg,#0c2b4e 0%,#14503f 48%,#8d1230 100%)}
+#sky{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+#sky i{position:absolute;top:-30px;font-style:normal;color:#fff;animation:fall linear infinite;will-change:transform}
+@keyframes fall{to{transform:translate3d(40px,calc(100vh + 60px),0) rotate(300deg)}}
+#lights{position:fixed;top:0;left:0;width:100%;height:34px;pointer-events:none}
+#lights .b{animation:glow 1.6s ease-in-out infinite alternate}
+#lights .b:nth-of-type(2n){animation-delay:-.8s}
+#lights .b:nth-of-type(3n){animation-delay:-1.3s}
+@keyframes glow{from{opacity:.35}to{opacity:1}}
+#app{position:relative;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding-top:30px}
+#top,#bar,#msg,#found{width:var(--w,90vw)}
+#top{display:flex;justify-content:space-between;align-items:center}
+h1{margin:0;font:italic 700 26px/1.1 Georgia,"Times New Roman",serif;color:#ffd866;text-shadow:0 2px 0 #7a1024,0 0 16px rgba(255,216,102,.55)}
+#lives{font-size:22px;letter-spacing:3px;line-height:1}
+#lives span{display:inline-block;transition:transform .3s,filter .3s}
+#lives .off{filter:grayscale(1) brightness(.6);transform:scale(.8)}
+#found{background:rgba(6,20,32,.42);border:1px solid rgba(255,216,102,.5);border-radius:14px;padding:6px 7px 7px}
+#count{display:flex;justify-content:space-between;font-weight:700;font-size:13px;padding:0 3px 5px}
+#count b{color:#ffd866}
+#strip{display:block;width:100%}
+#frame{position:relative;padding:7px;border-radius:15px;background:repeating-linear-gradient(45deg,#e3203b 0 11px,#fff 11px 22px);box-shadow:0 0 0 2px #ffd866,0 8px 26px rgba(0,0,0,.45),0 0 34px rgba(255,216,102,.35)}
+#frame.shake{animation:shake .4s}
+@keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+#snow{position:absolute;left:-3px;right:-3px;top:-8px;width:calc(100% + 6px);height:17px;pointer-events:none}
+#stage{width:var(--w,90vw);height:var(--w,90vw);border-radius:8px;overflow:hidden}
+#c{display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
+#bar{display:flex;gap:9px}
+button{font:700 16px system-ui,sans-serif;color:#fff;border:0;border-radius:14px;padding:12px 6px;flex:1;touch-action:manipulation;cursor:pointer;background:linear-gradient(#ef4058,#c0142f);box-shadow:0 3px 0 #7d0a1e,inset 0 1px 0 rgba(255,255,255,.4)}
+#hint{background:linear-gradient(#ffd866,#f0a823);color:#4c2500;box-shadow:0 3px 0 #a86a08,inset 0 1px 0 rgba(255,255,255,.6)}
+#zoom{background:linear-gradient(#2fbd72,#128348);box-shadow:0 3px 0 #0a5730,inset 0 1px 0 rgba(255,255,255,.4)}
+button:active{transform:translateY(2px)}
+button:disabled{filter:saturate(.35) brightness(.75)}
+#msg{font-size:13.5px;text-align:center;min-height:37px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.small #app{gap:7px;padding-top:24px}
+.small h1{font-size:21px}
+.small button{padding:9px 6px}
+.small #lights{height:26px}
+#over{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(8,14,30,.6)}
 #over.on{display:flex}
-#card{background:var(--bg);border-radius:22px;padding:22px 24px;width:min(290px,84%);text-align:center;animation:pop .25s ease-out}
-#card div{font-size:52px;line-height:1.1}
-#card h2{margin:8px 0 4px;font-size:21px}
-#card p{margin:0 0 16px;color:var(--hint);font-size:15px}
-#card button{width:100%;background:#e5404f;color:#fff}
-@keyframes pop{from{transform:scale(.7);opacity:0}}
+#card{background:linear-gradient(#fffdf7,#ffeed2);color:#5a1022;border:3px solid #ffd866;border-radius:24px;padding:22px 24px;width:min(300px,84%);text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.5);animation:pop .28s cubic-bezier(.3,1.5,.6,1)}
+#card div{font-size:56px;line-height:1.1}
+#card h2{margin:8px 0 4px;font:italic 700 25px Georgia,"Times New Roman",serif;color:#c0142f}
+#card p{margin:0 0 16px;font-size:15px}
+#card button{width:100%}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+@media (prefers-reduced-motion:reduce){#sky,#lights .b{animation:none}#sky{display:none}}
 </style>
 </head>
 <body>
-<div id="top"><span id="count"></span><span>🎄</span></div>
-<div id="stage"><canvas id="c"></canvas>
-<div id="over"><div id="card"><div id="face"></div><h2 id="title"></h2><p id="text"></p><button id="go"></button></div></div></div>
+<div id="sky"></div>
+<svg id="lights" viewBox="0 0 390 34" preserveAspectRatio="none"></svg>
+<div id="app">
+<div id="top"><h1>Мяудоку</h1><div id="lives"></div></div>
+<div id="found"><div id="count"></div><canvas id="strip"></canvas></div>
+<div id="frame"><div id="stage"><canvas id="c"></canvas></div>
+<svg id="snow" viewBox="0 0 200 17" preserveAspectRatio="none"><path fill="#fff" d="M4 9Q4 2 12 2H188Q196 2 196 9Q195 14 189 11Q183 8 178 11Q170 17 163 11Q156 7 149 10Q142 14 135 10Q127 7 121 11Q112 18 104 11Q97 7 90 10Q82 14 75 10Q68 7 61 11Q53 17 45 11Q38 7 31 10Q24 14 18 11Q13 8 10 12Q5 15 4 9Z"/></svg></div>
 <div id="bar"><button id="undo">↩️</button><button id="hint"></button><button id="zoom">🔍</button></div>
 <div id="msg"></div>
+</div>
+<div id="over"><div id="card"><div id="face"></div><h2 id="title"></h2><p id="text"></p><button id="go"></button></div></div>
 <script>
 'use strict';
-const N = 16, HINTS = 5, DOUBLE_TAP = 320;
+const N = 16, HINTS = 5, LIVES = 3, DOUBLE_TAP = 320;
 const ZONES = '5511111442222222551311444427277255133444422777725554444442277777' +
   '5656444422277777b666400400777977b86b000000099997b88b000000099999' +
   'bbbbb0000099aaa9bbbbbc000a9aaa99bccccca0aaaaaae9bbcccaaaaaaaaaee' +
   'bcccccddaaeeeaaebbbbbcdddddeeaaebbbccccddeeeeeaebbbbcfffdeeeeeee';
 const ANSWER = [...'6c4803f29eb15ad7'].map(x => parseInt(x, 16));
-const COLORS = 'ff8a9a 6fd0c0 c9f2a0 e3d0b0 d493fa ffd6a5 c09a78 b9b5ff ffc2ec fff3a0 a5e8ff 82aeff 84d68f ffa95e a3afbc dfe3e8'.split(' ').map(c => '#' + c);
-const HELP = 'Тап: ✕, ще тап прибирає його. Подвійний тап по порожній клітинці: котик. Проведи пальцем, щоб поставити багато ✕. Двома пальцями можна наблизити.';
+const COLORS = 'ff4d6d 22c7b5 b6e63c f0c795 c45cff ffb52e b87440 9d90ff ff98e0 ffe23d 63dcff 3a8dff 36cf69 ff7a24 8c9db3 f4f7fc'.split(' ').map(c => '#' + c);
+const RAINBOW = [0, 13, 5, 9, 2, 12, 1, 10, 11, 7, 4, 8, 3, 6, 14, 15];  // order of the found-cats strip, says nothing about rows
+const HELP = 'Тап: ✕ · Подвійний тап: котик · Проведи пальцем: багато ✕ · Двома пальцями: наблизити';
 const $ = id => document.getElementById(id), app = window.Telegram && Telegram.WebApp;
-const cv = $('c'), g = cv.getContext('2d');
+const cv = $('c'), main = cv.getContext('2d'), strip = $('strip'), side = strip.getContext('2d');
+let g = main;
 
-// 0 empty, 1 cross, 2 cat. A cat on the board is always right: a wrong one ends the game.
-let S, undo, hints, blocked, mode = 'play', wrong = -1, born = new Map(), view = { k: 1, x: 0, y: 0 }, W = 0, dpr = 1;
+// 0 empty, 1 cross, 2 cat, 3 a wrong guess (stays crossed). A cat on the board is always right: a wrong one costs a life.
+let S, undo, hints, lives, sorry = 0, blocked, mode = 'play', wrong = -1, born = new Map(), view = { k: 1, x: 0, y: 0 }, W = 0, dpr = 1;
 
 const feel = (kind, v) => { try { app.HapticFeedback[kind](v); } catch {} };
 const say = t => { $('msg').textContent = t || HELP; };
@@ -59,19 +95,20 @@ const clash = (a, b) => {
   const r = a >> 4, c = a & 15, p = b >> 4, q = b & 15;
   return a !== b && (r === p || c === q || ZONES[a] === ZONES[b] || Math.abs(r - p) < 2 && Math.abs(c - q) < 2);
 };
-function save() { try { localStorage.setItem('meow', JSON.stringify({ s: S.join(''), h: hints })); } catch {} }
-function fresh() { S = Array(N * N).fill(0); hints = HINTS; }
+function save() { try { localStorage.setItem('meow', JSON.stringify({ s: S.join(''), h: hints, l: lives })); } catch {} }
+function fresh() { S = Array(N * N).fill(0); hints = HINTS; lives = LIVES; }
 function load() {
   fresh();
   try {
     const d = JSON.parse(localStorage.getItem('meow'));
-    if (/^[012]{256}$/.test(d.s)) { S = [...d.s].map(Number); hints = d.h; }
+    if (/^[0-3]{256}$/.test(d.s)) { S = [...d.s].map(Number); hints = d.h; lives = d.l || LIVES; }
   } catch {}
 }
 function refresh() {
   const placed = S.flatMap((v, i) => v === 2 ? [i] : []);
   blocked = S.map((v, i) => v !== 2 && placed.some(k => clash(i, k)));
-  $('count').textContent = `🐱 ${placed.length} / ${N}`;
+  $('count').innerHTML = `<span>Знайшли котиків: <b>${placed.length}</b></span><span>Ще шукаємо: <b>${N - placed.length}</b></span>`;
+  $('lives').innerHTML = [...Array(LIVES)].map((_, i) => `<span class="${i < lives ? '' : 'off'}">❤️</span>`).join('');
   $('hint').textContent = `💡 ${hints}`;
   $('hint').disabled = !hints || mode !== 'play';
   $('undo').disabled = !undo.length || mode !== 'play';
@@ -98,8 +135,33 @@ function cat(x, y, s, sad) {
   g.restore();
 }
 function cross(x, y, r) { g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r); g.lineTo(x - r, y + r); }
+function drawStrip(now) {
+  const rows = W < 480 && !document.body.classList.contains('small') ? 2 : 1, per = N / rows, w = strip.clientWidth / per, h = rows === 2 ? 31 : Math.min(w, 34);
+  const px = Math.round(strip.clientWidth * dpr), py = Math.round(h * rows * dpr);
+  if (strip.width !== px || strip.height !== py) { strip.width = px; strip.height = py; strip.style.height = h * rows + 'px'; }
+  g = side; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, strip.clientWidth, h * rows);
+  const home = new Map(); S.forEach((v, i) => { if (v === 2) home.set(parseInt(ZONES[i], 16), i); });
+  RAINBOW.forEach((z, n) => {
+    const x = (n % per) * w, y = Math.floor(n / per) * h, i = home.get(z), got = i !== undefined;
+    g.beginPath(); g.roundRect(x + 1.5, y + 1.5, w - 3, h - 3, 6);
+    g.fillStyle = COLORS[z]; g.fill();
+    if (got) { g.lineWidth = 2; g.strokeStyle = '#ffd866'; g.stroke(); } else { g.fillStyle = 'rgba(8,18,34,.38)'; g.fill(); }
+    let s = Math.min(w, h) * .92;
+    if (got) { const t = (now - (born.get(i) ?? -1e9)) / 200; if (t < 1) s *= 1 + .3 * Math.sin(Math.PI * Math.max(t, 0)); cat(x + w / 2, y + h / 2 + 1, s); }
+    else shadow(x + w / 2, y + h / 2 + 1, s);
+  });
+  g = main;
+}
+function shadow(x, y, s) {
+  g.save(); g.translate(x, y); g.scale(s, s); g.fillStyle = 'rgba(8,18,34,.6)';
+  g.beginPath(); g.moveTo(-.36, .02); g.lineTo(-.34, -.4); g.lineTo(-.1, -.24); g.lineTo(.1, -.24); g.lineTo(.34, -.4); g.lineTo(.36, .02);
+  g.bezierCurveTo(.4, .5, -.4, .5, -.36, .02); g.closePath(); g.fill();
+  g.restore();
+  g.fillStyle = 'rgba(255,255,255,.9)'; g.font = `700 ${Math.round(s * .42)}px system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', x, y + s * .06);
+}
 function draw(now) {
   queued = false;
+  drawStrip(now);
   const u = W / N;
   g.setTransform(dpr * view.k, 0, 0, dpr * view.k, dpr * view.x, dpr * view.y);
   for (let i = 0; i < N * N; i++) { g.fillStyle = COLORS[parseInt(ZONES[i], 16)]; g.fillRect((i & 15) * u, (i >> 4) * u, u + .5, u + .5); }
@@ -118,6 +180,7 @@ function draw(now) {
   g.lineCap = 'round';
   g.beginPath(); blocked.forEach((b, i) => { if (b && !S[i]) cross(...at(i), u * .14); }); g.lineWidth = u * .06; g.strokeStyle = 'rgba(58,48,64,.4)'; g.stroke();
   g.beginPath(); S.forEach((v, i) => { if (v === 1) cross(...at(i), u * .22); }); g.lineWidth = u * .1; g.strokeStyle = '#3a3040'; g.stroke();
+  S.forEach((v, i) => { if (v === 3) { const [x, y] = at(i); g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.arc(x, y, u * .4, 0, 7); g.fill(); g.beginPath(); cross(x, y, u * .2); g.lineWidth = u * .14; g.strokeStyle = '#d3122d'; g.stroke(); } });
   let moving = mode === 'won';
   S.forEach((v, i) => {
     if (v !== 2) return;
@@ -130,8 +193,9 @@ function draw(now) {
   if (moving) paint();
 }
 function resize() {
-  const vh = app && app.viewportStableHeight || innerHeight;
-  W = Math.floor(Math.max(240, Math.min(innerWidth, 560, vh - 210))); dpr = Math.min(devicePixelRatio || 1, 3);
+  const vh = app && app.viewportStableHeight || innerHeight, small = vh < 700;
+  document.body.classList.toggle('small', small);
+  W = Math.floor(Math.max(220, Math.min(innerWidth - 26, 540, vh - (small ? 232 : 312)))); dpr = Math.min(devicePixelRatio || 1, 3);
   document.documentElement.style.setProperty('--w', W + 'px');
   cv.width = cv.height = Math.round(W * dpr);
   look(1, 0, 0); refresh();
@@ -155,22 +219,27 @@ function popup(face, title, text, button) {
   $('over').className = 'on';
 }
 function lose(i) {
-  mode = 'lost'; wrong = i; S[i] = 0; feel('notificationOccurred', 'error');
-  try { localStorage.removeItem('meow'); } catch {}
-  refresh(); setTimeout(() => popup('😿', 'Ти програла', 'Тут котика не мало бути. Спробуй заново!', 'Спробувати заново'), 550);
+  lives--; S[i] = 3; wrong = i; clearTimeout(sorry); feel('notificationOccurred', 'error');
+  const f = $('frame'); f.className = ''; void f.offsetWidth; f.className = 'shake';
+  if (lives > 0) {
+    sorry = setTimeout(() => { wrong = -1; paint(); }, 900);
+    say(`Тут котика немає 🙀 Лишилось життів: ${lives}`); save(); return refresh();
+  }
+  mode = 'lost'; try { localStorage.removeItem('meow'); } catch {}
+  refresh(); setTimeout(() => popup('😿', 'Ти програла', 'Життя закінчились. Котики сховались, спробуй заново!', 'Спробувати заново'), 700);
 }
 function win() {
-  mode = 'won'; look(1, 0, 0); refresh(); feel('notificationOccurred', 'success');
+  mode = 'won'; clearTimeout(sorry); wrong = -1; look(1, 0, 0); snow(['⭐', '❤️', '🎁', '✨']); refresh(); feel('notificationOccurred', 'success');
   setTimeout(() => popup('😻', 'Усі котики вдома!', 'Скарб відчинено, забирай подарунок.', '🎁 Забрати подарунок'), born.size ? 1600 : 0);
 }
-function restart() { fresh(); undo = []; born.clear(); wrong = -1; mode = 'play'; $('over').className = ''; look(1, 0, 0); say(); refresh(); }
+function restart() { fresh(); snow(['❄', '❅', '•']); undo = []; born.clear(); wrong = -1; mode = 'play'; $('over').className = ''; look(1, 0, 0); say(); refresh(); }
 $('go').onclick = () => {
   if (mode === 'lost') return restart();
   const code = 's:' + ANSWER.map((c, r) => S[r * N + c] === 2 ? c.toString(16) : '-').join('');
   if (app && app.initData !== undefined && app.platform !== 'unknown') app.sendData(code);
   else $('text').textContent = 'Відкрий гру кнопкою в боті, щоб забрати подарунок.';
 };
-$('undo').onclick = () => { if (undo.length) { const p = undo.pop(); S = S.map((v, i) => v === 2 ? 2 : p[i] === 2 ? 0 : p[i]); save(); refresh(); } };
+$('undo').onclick = () => { if (undo.length) { const p = undo.pop(); S = S.map((v, i) => v > 1 ? v : p[i] > 1 ? 0 : p[i]); save(); refresh(); } };
 $('hint').onclick = () => {
   if (!hints || mode !== 'play') return;
   const rows = ANSWER.flatMap((c, r) => S[r * N + c] === 2 ? [] : [r * N + c]);
@@ -237,7 +306,22 @@ cv.addEventListener('pointerup', lift);
 cv.addEventListener('pointercancel', lift);
 document.addEventListener('contextmenu', e => e.preventDefault());
 
+// ---------- decorations ----------
+function snow(kinds) {
+  $('sky').innerHTML = [...Array(26)].map((_, i) => {
+    const t = 7 + Math.random() * 9;
+    return `<i style="left:${Math.random() * 100}%;font-size:${8 + Math.random() * 14}px;opacity:${.35 + Math.random() * .6};animation-duration:${t}s;animation-delay:${-Math.random() * t}s">${kinds[i % kinds.length]}</i>`;
+  }).join('');
+}
+$('lights').innerHTML = '<path d="M0 3Q49 25 98 5T195 5T292 5T390 3" fill="none" stroke="#0a3324" stroke-width="2"/>' +
+  [...Array(17)].map((_, i) => {
+    const x = 10 + i * 23.1, y = 6 + 9 * Math.abs(Math.sin(x / 97.5 * Math.PI)), c = ['#ff4d6d', '#ffd866', '#3fe08a', '#5cc8ff', '#ff98e0'][i % 5];
+    return `<g class="b"><ellipse cx="${x}" cy="${y + 7}" rx="8" ry="9" fill="${c}" opacity=".3"/><ellipse cx="${x}" cy="${y + 7}" rx="4" ry="5.6" fill="${c}"/></g>`;
+  }).join('');
+snow(['❄', '❅', '•']);
+
 try { app.ready(); app.expand(); app.disableVerticalSwipes(); } catch {}
+try { app.setHeaderColor('#0c2b4e'); app.setBackgroundColor('#0c2b4e'); app.setBottomBarColor('#8d1230'); } catch {}
 undo = []; load(); say(); resize();
 addEventListener('resize', resize);
 try { app.onEvent('viewportChanged', e => { if (e.isStateStable) resize(); }); } catch {}
